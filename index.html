@@ -2,21 +2,21 @@
 <html lang="en-us">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#000000" />
 <meta name="mobile-web-app-capable" content="yes" />
 <link rel="manifest" href="./manifest.json" />
 <title>Sonic Mania</title>
 <style>
     * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:monospace; touch-action:none; user-select:none; }
-  canvas { height:100%; margin:auto; display:block; background:#000; image-rendering:pixelated; visibility:hidden; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:monospace; touch-action:none; user-select:none; overscroll-behavior:none; }
+  canvas { height:100%; margin:auto; display:block; background:#000; image-rendering:pixelated; visibility:hidden; touch-action:none; }
   canvas.visible { visibility:visible; }
   #output { display:none; }
   #loading-screen { position:fixed; inset:0; background:#000; z-index:1000; }
   #loading-screen.fade-out { opacity:0; pointer-events:none; }
   #loading-screen.hidden { display:none; }
-  #touch-controls { position:fixed; inset:0; z-index:2000; pointer-events:none; display:none; }
+  #touch-controls { position:fixed; inset:0; z-index:2000; pointer-events:none; display:none; touch-action:none; }
   body.is-touch #touch-controls { display:block; }
   .tbtn { position:absolute; pointer-events:auto; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,0.12); border:2px solid rgba(255,255,255,0.35); color:#fff; font-family:monospace; font-weight:700; border-radius:50%; touch-action:none; }
   .tbtn.active { background:rgba(255,255,255,0.35); }
@@ -58,23 +58,42 @@
   if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) document.body.classList.add('is-touch');
   var loadingScreen = document.getElementById('loading-screen');
   var canvas = document.getElementById('canvas');
+  document.addEventListener('touchstart', function(e){ if (e.touches.length > 1) e.preventDefault(); }, { passive:false });
+  document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive:false });
+  var lastTouch = 0;
+  document.addEventListener('touchend', function(e){
+    var now = Date.now();
+    if (now - lastTouch < 300) e.preventDefault();
+    lastTouch = now;
+  }, { passive:false });
+  var KEYCODES = { ArrowUp:38, ArrowDown:40, ArrowLeft:37, ArrowRight:39, a:65, s:83, q:81, w:87, Enter:13 };
   function sendKey(key, code, type) {
     var ev = new KeyboardEvent(type, { key:key, code:code, bubbles:true, cancelable:true });
+    Object.defineProperty(ev, 'keyCode', { value: KEYCODES[key] || 0 });
+    Object.defineProperty(ev, 'which', { value: KEYCODES[key] || 0 });
     window.dispatchEvent(ev);
     document.dispatchEvent(ev);
     if (canvas) canvas.dispatchEvent(ev);
-    if (typeof Module !== 'undefined' && Module.canvas) Module.canvas.dispatchEvent(ev);
   }
   document.querySelectorAll('.tbtn').forEach(function(btn){
     var key = btn.dataset.key, code = btn.dataset.code;
-    function down(e){ e.preventDefault(); btn.classList.add('active'); sendKey(key, code, 'keydown'); }
-    function up(e){ e.preventDefault(); btn.classList.remove('active'); sendKey(key, code, 'keyup'); }
-    btn.addEventListener('touchstart', down, {passive:false});
-    btn.addEventListener('touchend', up, {passive:false});
-    btn.addEventListener('touchcancel', up, {passive:false});
-    btn.addEventListener('mousedown', down);
-    btn.addEventListener('mouseup', up);
-    btn.addEventListener('mouseleave', function(){ if(btn.classList.contains('active')) up(new Event('mouseup')); });
+    function down(e){
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch(err) {}
+      if (btn.classList.contains('active')) return;
+      btn.classList.add('active');
+      sendKey(key, code, 'keydown');
+    }
+    function up(e){
+      e.preventDefault();
+      if (!btn.classList.contains('active')) return;
+      btn.classList.remove('active');
+      sendKey(key, code, 'keyup');
+    }
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('pointerleave', up);
     btn.addEventListener('contextmenu', function(e){ e.preventDefault(); });
   });
   function finishLoading() {
